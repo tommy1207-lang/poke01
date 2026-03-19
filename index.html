@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>寶可夢 3D 卡牌對戰</title>
+  <style>
+    /* 基本重置與防呆機制 */
+    * {
+      box-sizing: border-box;
+      /* 防文字反白與手機滑動干擾 */
+      user-select: none; 
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #1e1e2f;
+      color: white;
+      touch-action: pan-y; /* 允許垂直滾動，阻止水平滑動干擾 3D 旋轉 */
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    /* 頂部控制區 */
+    header {
+      padding: 20px;
+      text-align: center;
+      z-index: 10;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background-color: #ffcc00;
+      color: #333;
+      font-weight: bold;
+      transition: background 0.3s;
+    }
+    button:disabled {
+      background-color: #555;
+      color: #888;
+      cursor: not-allowed;
+    }
+
+    /* 第一階段：3D 旋轉舞台 */
+    .scene {
+      width: 100%;
+      height: 400px;
+      perspective: 1000px; /* 3D 深度 */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-top: 40px;
+    }
+    .carousel {
+      width: 200px;
+      height: 300px;
+      position: relative;
+      transform-style: preserve-3d; /* 保留 3D 空間 */
+      transition: transform 0.1s ease-out;
+    }
+    .card {
+      position: absolute;
+      width: 200px;
+      height: 320px;
+      background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+      color: #333;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 15px;
+      backface-visibility: hidden;
+    }
+    .card img {
+      width: 120px;
+      height: 120px;
+      object-fit: contain;
+    }
+    .card h3 { margin: 5px 0; font-size: 20px; }
+    .card p { margin: 3px 0; font-size: 14px; }
+    .card .types { font-size: 12px; color: #666; font-style: italic; margin-bottom: 10px; }
+    .select-btn {
+      margin-top: auto;
+      background-color: #ff4d4d;
+      color: white;
+      width: 100%;
+    }
+
+    /* 第二階段：戰鬥畫面 */
+    .battle-container {
+      display: none; /* 初始隱藏 */
+      width: 100%;
+      max-width: 1000px;
+      margin: 20px auto;
+      gap: 20px;
+      padding: 20px;
+      /* 電腦版：橫向排列 */
+      display: flex;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .battle-container.hidden {
+      display: none !important;
+    }
+
+    /* 戰鬥文字紀錄區 */
+    .log-zone {
+      flex: 1;
+      height: 350px;
+      background-color: #000;
+      color: #fff;
+      border: 3px solid #ffcc00;
+      border-radius: 10px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+    }
+    #battleLog {
+      flex: 1;
+      overflow-y: auto;
+      margin-bottom: 10px;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+    #battleLog p { margin: 5px 0; }
+    .hp-bar-container {
+      width: 100%;
+      background: #ccc;
+      height: 10px;
+      border-radius: 5px;
+      margin-top: 5px;
+    }
+    .hp-bar {
+      height: 100%;
+      background: #32cd32;
+      border-radius: 5px;
+      transition: width 0.3s;
+    }
+    .battle-card {
+      width: 220px;
+      background: white;
+      color: black;
+      border-radius: 12px;
+      padding: 15px;
+      text-align: center;
+    }
+    .battle-card img { width: 150px; height: 150px; }
+
+    /* RWD 手機版設定 */
+    @media (max-width: 768px) {
+      .battle-container {
+        flex-direction: column;
+      }
+      /* 使用 order 改變排列順序 */
+      #opponentZone { order: 1; }
+      #logZone { order: 2; width: 100%; }
+      #playerZone { order: 3; }
+      
+      /* 縮小 3D 舞台防止跑版 */
+      .scene {
+        transform: scale(0.65);
+        margin-top: 0;
+        height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Pokémon 3D Arena</h1>
+    <button id="drawBtn" disabled>正在下載全國中文圖鑑...</button>
+  </header>
+
+  <div id="carouselScene" class="scene" style="display: none;">
+    <div id="carousel" class="carousel">
+      </div>
+  </div>
+
+  <div id="battleScene" class="battle-container hidden">
+    <div id="playerZone" class="zone"></div>
+    <div id="logZone" class="log-zone">
+      <div id="battleLog">請點擊下方按鈕開始對戰！</div>
+      <button id="startFightBtn" style="width: 100%;">開始戰鬥</button>
+    </div>
+    <div id="opponentZone" class="zone"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
